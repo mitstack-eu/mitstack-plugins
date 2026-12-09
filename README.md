@@ -65,13 +65,6 @@ arguments are the code spans in the list after its "with", as in:
 Call `create_app` with the app's `name`, the `stackId` and `repo`.
 ```
 
-The workflow also runs the security scans every block-kit CI template
-shares, from `security.yml` at the full commit of a block-kit release. They
-catch a committed key, a risky workflow step or a risky setting. The
-`security` job passes only when every scan passed, and `main` requires it
-beside `plugin validate` and `plugin names`. A finding is accepted only by a
-dated entry in `security/exceptions.yaml` that links its proof.
-
 `scripts/mcp-tools-list.json` is written by `scripts/refresh-mcp-tools-list.sh`
 from a checkout of mitstack's platform code, which is private. Run it there
 whenever the server's tools change, and before a skill names a new tool:
@@ -79,6 +72,21 @@ whenever the server's tools change, and before a skill names a new tool:
 ```sh
 scripts/refresh-mcp-tools-list.sh <platform checkout>
 ```
+
+The workflow also runs security scans, which run in CI only and not through
+the commands above. They catch a committed key, a known vulnerable package, a
+risky workflow step or a risky setting. They come from
+[block-kit](https://github.com/mitstack-eu/block-kit), mitstack's shared
+library for building blocks, whose `security.yml` workflow this repository
+calls at the full commit of a block-kit release. Each scan is a job under
+`scans` in the run, and a failing job's log names each finding. The
+`security` job passes only when every scan passed, and `main` requires it
+beside `plugin validate` and `plugin names`.
+
+A finding is fixed in the code wherever it can be. One the code genuinely
+needs is accepted by an entry in `security/exceptions.yaml`, a file this
+repository adds with its first entry. Each entry gives the finding's `rule`
+and `object`, the `reason` it stays, a `proof` link and an `expires` date.
 
 ## How a merge reaches the board
 

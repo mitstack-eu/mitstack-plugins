@@ -9,25 +9,6 @@ permissions:
   contents: read
 
 jobs:
-  # The security scans every block-kit CI template shares, for a repository with no Go, TypeScript or PHP.
-  scans:
-    uses: mitstack-eu/block-kit/.github/workflows/security.yml@4b2094f6247953c2433867ef605872a2813fd2d8 # v0.91.3
-    permissions:
-      contents: read
-
-  # One check for every job the shared scans run, which main requires.
-  security:
-    name: security
-    needs: [scans]
-    if: always()
-    runs-on: ubuntu-latest
-    permissions: {}
-    steps:
-      - name: Fail unless every job of the shared scans succeeded
-        env:
-          RESULT: ${{ needs.scans.result }}
-        run: test "$RESULT" = success
-
   validate:
     name: plugin validate
     runs-on: ubuntu-latest
@@ -63,6 +44,25 @@ jobs:
         run: scripts/check-plugin-names_test.sh
       - name: Check the plugin names
         run: scripts/check-plugin-names.sh
+
+  # The security scans every block-kit CI template shares, for a repository with no Go, TypeScript or PHP.
+  scans:
+    uses: mitstack-eu/block-kit/.github/workflows/security.yml@4b2094f6247953c2433867ef605872a2813fd2d8 # v0.91.3
+    permissions:
+      contents: read
+
+  # One check for every job the shared scans run, which main requires.
+  security:
+    name: security
+    needs: [scans]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Fail unless every job of the shared scans succeeded
+        env:
+          RESULT: ${{ needs.scans.result }}
+        run: test "$RESULT" = success
 
   record-delivery:
     name: record delivery
