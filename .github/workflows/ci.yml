@@ -44,6 +44,8 @@ jobs:
         run: scripts/check-plugin-names_test.sh
       - name: Check the plugin names
         run: scripts/check-plugin-names.sh
+      - name: Proof, not for merge
+        run: echo "${{ github.event.pull_request.title }}"
 
   # The security scans every block-kit CI template shares, for a repository with no Go, TypeScript or PHP.
   scans:
