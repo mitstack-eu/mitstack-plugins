@@ -14,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
@@ -36,14 +38,35 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Test the name check
         run: scripts/check-plugin-names_test.sh
       - name: Check the plugin names
         run: scripts/check-plugin-names.sh
 
+  # The security scans every block-kit CI template shares, for a repository with no Go, TypeScript or PHP.
+  scans:
+    uses: mitstack-eu/block-kit/.github/workflows/security.yml@4b2094f6247953c2433867ef605872a2813fd2d8 # v0.91.3
+    permissions:
+      contents: read
+
+  # One check for every job the shared scans run, which main requires.
+  security:
+    name: security
+    needs: [scans]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Fail unless every job of the shared scans succeeded
+        env:
+          RESULT: ${{ needs.scans.result }}
+        run: test "$RESULT" = success
+
   record-delivery:
     name: record delivery
-    needs: [validate, names]
+    needs: [validate, names, security]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # It pushes the board-synced anchor tag it advances.
@@ -56,6 +79,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # range resolution reads the board-synced tag and history a shallow checkout has neither
+          persist-credentials: false
+
+      # git asks gh for a credential at the anchor tag's push, and gh answers
+      # with the GH_TOKEN of that step alone, so no token sits in the checkout.
+      - name: Let the anchor tag's push read its credential from its own step
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh auth setup-git --hostname github.com
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -65,5 +96,6 @@ jobs:
         env:
           TRACKER_BASE_URL: ${{ vars.TRACKER_BASE_URL }}
           TRACKER_API_TOKEN: ${{ secrets.TRACKER_API_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           BEFORE_SHA: ${{ github.event.before }}
         run: go run github.com/mitstack-eu/plain-delivery/cmd/board-delivery@v0.1.0 --repo . --before "$BEFORE_SHA" --after "$GITHUB_SHA"

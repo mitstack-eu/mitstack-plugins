@@ -73,6 +73,21 @@ whenever the server's tools change, and before a skill names a new tool:
 scripts/refresh-mcp-tools-list.sh <platform checkout>
 ```
 
+The workflow also runs security scans, which run in CI only and not through
+the commands above. They catch a committed key, a known vulnerable package, a
+risky workflow step or a risky setting. They come from
+[block-kit](https://github.com/mitstack-eu/block-kit), mitstack's shared
+library for building blocks, whose `security.yml` workflow this repository
+calls at the full commit of a block-kit release. Each scan is a job under
+`scans` in the run, and a failing job's log names each finding. The
+`security` job passes only when every scan passed, and `main` requires it
+beside `plugin validate` and `plugin names`.
+
+A finding is fixed in the code wherever it can be. One the code genuinely
+needs is accepted by an entry in `security/exceptions.yaml`, a file this
+repository adds with its first entry. Each entry gives the finding's `rule`
+and `object`, the `reason` it stays, a `proof` link and an `expires` date.
+
 ## How a merge reaches the board
 
 This section is for a maintainer who works from an issue on mitstack's own
@@ -80,7 +95,7 @@ issue board, which is not public. An issue key such as `MIT-123` names one
 issue on that board. A contributor without an issue leaves keys out, and a
 maintainer adds one when the change closes an issue.
 
-After a merge, once both checks pass on `main`, the `record delivery` job in
+After a merge, once every check passes on `main`, the `record delivery` job in
 `.github/workflows/ci.yml` reads the subject of each commit the merge adds.
 The subject is the first line of a commit message. A subject that starts with a
 key and a colon, as in `MIT-123: summary`, moves that issue to Done, the
