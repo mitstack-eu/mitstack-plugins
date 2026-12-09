@@ -65,6 +65,13 @@ arguments are the code spans in the list after its "with", as in:
 Call `create_app` with the app's `name`, the `stackId` and `repo`.
 ```
 
+The workflow also runs the security scans every block-kit CI template
+shares, from `security.yml` at the full commit of a block-kit release. They
+catch a committed key, a risky workflow step or a risky setting. The
+`security` job passes only when every scan passed, and `main` requires it
+beside `plugin validate` and `plugin names`. A finding is accepted only by a
+dated entry in `security/exceptions.yaml` that links its proof.
+
 `scripts/mcp-tools-list.json` is written by `scripts/refresh-mcp-tools-list.sh`
 from a checkout of mitstack's platform code, which is private. Run it there
 whenever the server's tools change, and before a skill names a new tool:
@@ -80,7 +87,7 @@ issue board, which is not public. An issue key such as `MIT-123` names one
 issue on that board. A contributor without an issue leaves keys out, and a
 maintainer adds one when the change closes an issue.
 
-After a merge, once both checks pass on `main`, the `record delivery` job in
+After a merge, once every check passes on `main`, the `record delivery` job in
 `.github/workflows/ci.yml` reads the subject of each commit the merge adds.
 The subject is the first line of a commit message. A subject that starts with a
 key and a colon, as in `MIT-123: summary`, moves that issue to Done, the
