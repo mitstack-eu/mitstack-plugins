@@ -23,8 +23,8 @@ flowchart TD
     you -->|"asks for an app in"| claude
     you -->|"signs in once and approves at"| mcp
     claude -->|"follows"| plugin
-    claude -->|"calls tools at"| mcp
     claude -->|"pushes your app's code to"| repo
+    claude -->|"calls tools at"| mcp
     mcp <-->|"creates, and hears of<br/>each push from"| repo
 ```
 
