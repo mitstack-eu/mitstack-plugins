@@ -96,6 +96,49 @@ manifest into a new GitHub repository.
    repository" describes. Change only the files that section names, since the
    suites check the rest.
 
+## How to write resources.go
+
+This section is for a block that creates a GitHub repository. Copy
+`example-resources.go`, beside this file, over the generated `resources.go`.
+It is the finished file for one `github.repository`, and it passes every suite.
+`manifest.yaml` lists the block's resources under `spec.resources`, each with
+a `name` and a `type`. For each one, `resources.go` holds a Go type with these
+three methods, and the `resources` table maps the resource's `name` to a value
+of that type:
+
+```go
+func (r repository) Ensure(ctx context.Context, gh *ghapi.Client, d contract.Desired) (map[string]string, error)
+func (r repository) Observe(ctx context.Context, gh *ghapi.Client, ref contract.ResourceRef) (contract.Observation, error)
+func (repository) Delete(ctx context.Context, gh *ghapi.Client, ref contract.ResourceRef) error
+```
+
+`d` is the subscribe or upgrade request: `d.SubscriptionID` names the
+subscription, and `ghapi.Owner(d)` is the connected GitHub account. Read the
+account only through that helper, since the place a request carries it can
+change. Write no check for a missing token or account: the scaffold refuses a
+request without a token, and the example's `ghapi.SafeRepo` call refuses a
+repository name without an owner.
+`ref.Identity` is the map `Ensure` returned, which the scaffold hands back to
+`Observe` and `Delete`, and `ref.Desired` is the request itself.
+
+| Method | It must |
+|---|---|
+| `Ensure` | Derive the name from `d.SubscriptionID`, create the resource only when GitHub answers 404, tag it with `tagRepository(ctx, gh, repo, d.SubscriptionID)`, and return its identity, such as `{"repo": "acme/sub-123-docs"}` |
+| `Observe` | Ask GitHub at `ref.Identity` every time, and answer `contract.Present` with its outputs, or `contract.Absent` on a 404. When `ref.Identity` is empty, because a create failed before `Ensure` returned, read the name `Ensure` would give from `ref.Desired`, as the example's `named` does |
+| `Delete` | Delete the resource at `ref.Identity`, and count a 404 as success |
+
+Send every GitHub call through the scaffold's
+`callGitHub(ctx, gh, method, path, body, out)`, which returns the HTTP status.
+The example's `suffix` field ends each repository's name, so give two
+repositories in one block different suffixes.
+
+`Ensure` must tag what it creates, and the `resources` suite fails a block
+that does not. The tag carries the subscription's id, and it is how anything
+listing one subscription's resources finds this one.
+
+The builder writes no credential and no generated value. The GitHub token
+arrives with each call, and the resource's name comes from the subscription.
+
 ## Put a file in a repository
 
 The block opens a pull request in the app's repository and merges it. The kit's
@@ -209,51 +252,6 @@ create and one delete in a test project of their own.
    stands. The console's guide at
    https://api.mitstack.dev/docs/how-to/author-and-publish-a-block#publish-a-block
    walks the builder through it.
-
-## How to write resources.go
-
-This section is for a block that creates a GitHub repository. Copy
-`example-resources.go`, beside this file, over the generated `resources.go`.
-It is the finished file for one `github.repository`, and it passes every suite.
-`manifest.yaml` lists the block's resources under `spec.resources`, each with
-a `name` and a `type`. For each one, `resources.go` holds a Go type with these
-three methods, and the `resources` table maps the resource's `name` to a value
-of that type:
-
-```go
-func (r repository) Ensure(ctx context.Context, gh *ghapi.Client, d contract.Desired) (map[string]string, error)
-func (r repository) Observe(ctx context.Context, gh *ghapi.Client, ref contract.ResourceRef) (contract.Observation, error)
-func (repository) Delete(ctx context.Context, gh *ghapi.Client, ref contract.ResourceRef) error
-```
-
-`d` is the subscribe or upgrade request: `d.SubscriptionID` names the
-subscription, and `ghapi.Owner(d)` is the connected GitHub account. Read the
-account through that helper and never from the request yourself, since the
-place a request carries it can change. It answers `""` when the request
-carries no account. The scaffold refuses a request with no GitHub token before
-`Ensure` runs, so `Ensure` sees an empty account only when a token arrives
-without one. The example's `ghapi.SafeRepo` call then rejects the `owner/name`
-it is handed, since it has no owner, so you need no check of your own.
-`ref.Identity` is the map `Ensure` returned, which the scaffold hands back to
-`Observe` and `Delete`, and `ref.Desired` is the request itself.
-
-| Method | It must |
-|---|---|
-| `Ensure` | Derive the name from `d.SubscriptionID`, create the resource only when GitHub answers 404, tag it with `tagRepository(ctx, gh, repo, d.SubscriptionID)`, and return its identity, such as `{"repo": "acme/sub-123-docs"}` |
-| `Observe` | Ask GitHub at `ref.Identity` every time, and answer `contract.Present` with its outputs, or `contract.Absent` on a 404. When `ref.Identity` is empty, because a create failed before `Ensure` returned, read the name `Ensure` would give from `ref.Desired`, as the example's `named` does |
-| `Delete` | Delete the resource at `ref.Identity`, and count a 404 as success |
-
-Send every GitHub call through the scaffold's
-`callGitHub(ctx, gh, method, path, body, out)`, which returns the HTTP status.
-The example's `suffix` field ends each repository's name, so give two
-repositories in one block different suffixes.
-
-`Ensure` must tag what it creates, and the `resources` suite fails a block
-that does not. The tag carries the subscription's id, and it is how anything
-listing one subscription's resources finds this one.
-
-The builder writes no credential and no generated value. The GitHub token
-arrives with each call, and the resource's name comes from the subscription.
 
 ## Reading a failure
 
