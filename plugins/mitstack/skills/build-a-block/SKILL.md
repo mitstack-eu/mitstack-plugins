@@ -61,11 +61,24 @@ manifest into a new GitHub repository.
 
 1. Agree a name of 2 to 40 characters and a description of 10 to 240
    characters. Call `create_block` with `name`, `description` and `resources`,
-   such as `{"name": "Docs Repository", "description": "Creates a private
-   GitHub repository for the documentation of each app that subscribes.",
-   "resources": ["github.repository"]}`. For a workflow file, `resources` is
-   `["github.workflow-file"]`, and `"requires": ["github.repository"]` asks
-   mitstack for the app's repository.
+   such as these arguments for a repository:
+
+   ```json
+   {"name": "Docs Repository",
+    "description": "Creates a private GitHub repository for the documentation of each app that subscribes.",
+    "resources": ["github.repository"]}
+   ```
+
+   A block that puts a file in a repository also needs `requires`, which asks
+   mitstack for the app's repository:
+
+   ```json
+   {"name": "Greeting",
+    "description": "Adds a greeting workflow to the repository of each app that subscribes.",
+    "requires": ["github.repository"],
+    "resources": ["github.workflow-file"]}
+   ```
+
 2. Clone the `repo` it returns with `gh repo clone <repo>`, and work inside
    the clone on a branch.
 3. Add these lines under `spec.lifecycle` in `manifest.yaml`, level with
@@ -79,14 +92,14 @@ manifest into a new GitHub repository.
          unsubscribe: [github]
    ```
 
-4. Write the code, as the section on `resources.go` or on a file describes.
-   Edit nothing else, since the suites check the rest.
+4. Write the code, as "How to write resources.go" or "Put a file in a
+   repository" describes. Change only the files that section names, since the
+   suites check the rest.
 
 ## Put a file in a repository
 
-The app's team merges a pull request before the file reaches their main
-branch. The kit's `landing` package does that work, and `landing.Propose`
-opens the pull request.
+The block opens a pull request in the app's repository and merges it. The kit's
+`landing` package does that work, through `landing.Propose`.
 
 1. Copy both files of the `workflow-file` folder over the generated files of
    the same name.
@@ -96,22 +109,30 @@ opens the pull request.
    `file`, `title` and `content`. The title names the pull request. Leave the
    methods below them as they are.
 
+`content` is the file itself, between backticks, so it cannot hold a backtick.
+In a workflow, a schedule runs in UTC. Name each outside action by its full
+commit id, and give the workflow only the permissions it needs. `blockverify`
+does not run the workflow, so ask the builder to try it once in a repository of
+their own.
+
 Tell the builder how the block then behaves:
 
-- mitstack waits, and asks the block again, until the team merges the pull
-  request.
+- The block merges its pull request itself. It waits only where the main branch
+  requires a check or a review, so a team that wants to approve the file first
+  must require a review.
 - The block refuses to replace a file of that name that it did not write.
 - A later upgrade puts the block's version back over a change the team made.
-- An unsubscribe removes the file through a second pull request. It keeps a
-  file the team changed, and says so.
+- An unsubscribe removes the file through a second pull request, merged the
+  same way. It keeps a file the team changed, and says so.
 
 ## Build for another provider
 
 Do not use `create_block` here. The kit's example is a complete block that
 keeps one Hetzner firewall per subscription.
 
-1. Copy the example from the newest kit release into a new directory, here
-   `my-block`, and make it a module of its own:
+1. Copy the example from the newest kit release into a new directory, and make
+   it a module of its own. Put the block's name where these lines say
+   `my-block`:
 
    ```sh
    tag=$(git ls-remote --tags --refs --sort=-v:refname https://github.com/mitstack-eu/block-kit 'v*' | head -1 | sed 's|.*/||')
@@ -125,16 +146,27 @@ keeps one Hetzner firewall per subscription.
    ```
 
    `type-snapshot.json` lists what a block can create, each under mitstack's
-   name for it, such as `hetzner.network`. Find the builder's resource in it,
-   with the outputs it must return.
-2. In `manifest.yaml`, set the name, the description and `resources`. The `id`
-   is `"@<org>/<name>"` and the `owner` is `<org>`, the builder's mitstack org.
-   For another provider, `verbConnections` names that provider's connection.
-3. Swap the firewall for the builder's resource, in this order:
+   name for it. Read the builder's resource in it, here a Hetzner network:
+
+   ```sh
+   jq '.types[] | select(.id == "hetzner.network")' type-snapshot.json
+   ```
+
+   `outputs` names the values the block must return, and an empty list means
+   none. `capability` is the provider's connection.
+2. Read what the provider requires for that resource in its API reference, and
+   agree each value with the builder, such as a network's address range. Ask
+   also for what the resource is of no use without, such as a network's subnet.
+3. In `manifest.yaml`, set the name, the description and `resources`. The `id`
+   is `"@<org>/<name>"`, with the name in lower case and dashes, and the
+   `owner` is `<org>`, the builder's mitstack org. Under `verbConnections`, put
+   the `capability` you read. Leave `endpoint` as an example address until the
+   block is published.
+4. Swap the firewall for the builder's resource, in this order:
 
    | File | What changes |
    |---|---|
-   | `block_test.go` | The fake provider: its routes, its answers and what it refuses. Keep each test and its name |
+   | `block_test.go` | The fake provider: its routes, its answers and what it refuses. Keep each test and its name, and set the block's `id` where a test sends it |
    | `hetzner.go` | The calls that create, find by label and delete the resource, from the provider's API reference |
    | `block.go` | The resource's name and the key of its identity, such as `networkId` |
    | `config.go` | The observer, which asks the provider whether the resource exists |
@@ -142,12 +174,16 @@ keeps one Hetzner firewall per subscription.
    The kit has a ready observer for most types. Find it, and the identity key
    it reads, with `go doc github.com/mitstack-eu/block-kit/observe`.
    Keep `main.go` as it is.
-4. Keep the example's rules in the new code. Look for the subscription's label
+5. Keep the example's rules in the new code. Look for the subscription's label
    before a create, and set the label on what you create. Count a 404 as
    deleted, and keep the token out of every error.
-5. In the `Dockerfile`, add
+6. In the `Dockerfile`, add
    `ENV MITSTACK_JWKS_URL=https://api.mitstack.dev/.well-known/jwks.json` to
    the last stage, which tells the operator whose requests to trust.
+
+The fake provider accepts what the builder's code sends, so a pass does not
+prove that the real provider does. Before publishing, ask the builder to try one
+create and one delete in a test project of their own.
 
 ## Prove the block
 
@@ -155,19 +191,22 @@ keeps one Hetzner firewall per subscription.
    requires:
 
    ```sh
+   gofmt -w .
    go mod tidy
    kit=$(go list -m -f '{{.Version}}' github.com/mitstack-eu/block-kit)
    go run "github.com/mitstack-eu/block-kit/verify/blockverify@$kit" --standalone .
    ```
 
    The first run downloads the kit and the Go toolchain it asks for. The block
-   passes when the last line starts with `VERDICT: PASS`.
+   passes when the last line starts with `VERDICT: PASS`. The kit version in
+   that line is the oldest one the suite accepts.
 2. For each line marked `✗`, tell the builder in two sentences what is wrong
    and what to change, from the table under "Reading a failure". Make the
    change, then run the suite again.
-3. Once it passes, commit, and push the branch when the block has a repository.
-   Publishing comes next: it runs the operator behind HTTPS and gives mitstack
-   the manifest as it now stands. The console's guide at
+3. Once it passes, commit. Push the branch when the block has a repository, and
+   otherwise ask the builder where to create one. Publishing comes next: it
+   runs the operator behind HTTPS and gives mitstack the manifest as it now
+   stands. The console's guide at
    https://api.mitstack.dev/docs/how-to/author-and-publish-a-block#publish-a-block
    walks the builder through it.
 
@@ -234,16 +273,17 @@ that creates a repository. Elsewhere, make the same change in your own calls.
 | `resources` | `did not name it in replaces` | An upgrade made a new resource instead of finding the existing one | Make `Ensure` derive the same name on every call and reuse what it finds |
 | `resources` | `failed:` | One of the three methods returned an error, quoted after the colon | Fix the call that error names |
 | `resources` | `has no TestDeclaredResources test` | The test that drives each resource against the fake provider is missing | Restore it, as in the last row |
-| Several at once | `undefined: landing.ReadBack` | The block requires a kit older than the `workflow-file` folder needs | Run `go get github.com/mitstack-eu/block-kit@latest` and `go mod tidy` |
+| Several at once | `undefined: landing.ReadBack` | The block requires a kit older than the `workflow-file` folder needs | Run `go get github.com/mitstack-eu/block-kit@latest` and `go mod tidy`, and name the same version twice in `.github/workflows/ci.yml` |
 | Several at once | `[build failed]` | The block does not compile | Run `go vet ./...`, fix the first error it names, and run the suite again |
+| Any | Only `FAIL` | A test failed, and the line leaves out the reason | Run `go test ./...`, which prints it, and fix what it names |
 | Several at once | `[setup failed]` | Go cannot resolve a module | Run `go mod tidy`, then run the suite again |
 | `trust-plumbing` | `has no go.mod` or `is missing manifest.yaml` | The suite ran outside the block's root | Run it from the clone's root |
 | `trust-plumbing` | `redeclares kit-owned symbol` | A function the kit owns is defined again in the block | Delete that function and use the kit's |
 | `trust-plumbing` | `ghapi.Base` or `raw apiBase` | Code builds its own GitHub address | Send every GitHub call through `callGitHub` |
-| `secret-safety` | `is missing a func TestNoSecretLeak_LogsEndpoint` | The operator serves its logs, and no test proves that they hold no secret | Restore the test, as in the last row |
+| `secret-safety` | `is missing a func TestNoSecretLeak_LogsEndpoint` | The operator serves its logs, and no test proves that they hold no secret | Rename a `TestNoSecretLeak` that reads `/logs`, and otherwise restore the test, as in the last row |
 | `secret-safety` | `TestNoSecretLeak`, and not `is missing` | A secret, such as the GitHub token, reached a response or a log | Keep every value from `d.Secrets` out of errors, outputs and log lines |
 | `teardown` | `is missing a func TestUnsubscribeDeletes` | The test that breaks a subscribe halfway and then unsubscribes is missing | Restore it, as in the last row |
-| `contract`, `deliverable`, `manifest` or `naming` | Anything | A file this skill leaves alone was changed or deleted | Restore it: in a repository `create_block` made, with `git checkout $(git rev-list --max-parents=0 HEAD) -- <file>`, and otherwise from the folder you copied it from |
+| `contract`, `deliverable` or `manifest` | Anything | A file this skill leaves alone was changed or deleted | Restore it: in a repository `create_block` made, with `git checkout $(git rev-list --max-parents=0 HEAD) -- <file>`, and otherwise from the folder you copied it from |
 
 When a line matches no row, read the whole line to the builder, say that this
 skill does not cover it, and give the suite's name.
