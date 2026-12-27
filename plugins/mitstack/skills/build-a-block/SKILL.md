@@ -35,9 +35,9 @@ block".
 | A file in an app's GitHub repository, such as a workflow | The repository `create_block` generates | A few constants in `resource.go`, from the `workflow-file` folder beside this file |
 | Anything at another provider, such as a Hetzner network | A copy of block-kit's `examples/hetzner-firewall` | The provider's calls, and the fake the tests run against |
 
-Another `github.` type, such as a webhook, also starts from `create_block`.
-Its fake GitHub, `fakegithub_test.go`, holds only repositories, so the builder
-also extends that fake. Tell them so before you write code.
+Another `github.` type, such as a webhook, takes the first row too. The fake
+GitHub its tests run against, `fakegithub_test.go`, holds only repositories, so
+the builder extends that file as well. Tell them so before you write code.
 
 ## Before you start
 
@@ -98,7 +98,9 @@ manifest into a new GitHub repository.
 
 ## How to write resources.go
 
-This section is for a block that creates a GitHub repository. Copy
+This section is for a block that creates a GitHub repository. For another
+`github.` type, use the same three methods with that type's own calls and tag,
+and teach `fakegithub_test.go` its routes. Copy
 `example-resources.go`, beside this file, over the generated `resources.go`.
 It is the finished file for one `github.repository`, and it passes every suite.
 `manifest.yaml` lists the block's resources under `spec.resources`, each with
@@ -214,9 +216,12 @@ keeps one Hetzner firewall per subscription.
    | `block.go` | The resource's name and the key of its identity, such as `networkId` |
    | `config.go` | The observer, which asks the provider whether the resource exists |
 
-   The kit has a ready observer for most types. Find it, and the identity key
-   it reads, with `go doc github.com/mitstack-eu/block-kit/observe`.
-   Keep `main.go` as it is.
+   The kit has ready observers for some types.
+   `go doc github.com/mitstack-eu/block-kit/observe` lists them, and the same
+   command with a name added, such as `observe.HetznerNetwork`, shows the
+   identity key it reads. When none fits, write one: its `ObserveResource`
+   method asks the provider, and answers `contract.Absent` on a 404. Keep
+   `main.go` as it is.
 5. Keep the example's rules in the new code. Look for the subscription's label
    before a create, and set the label on what you create. Count a 404 as
    deleted, and keep the token out of every error.
@@ -271,8 +276,7 @@ that creates a repository. Elsewhere, make the same change in your own calls.
 | `resources` | `did not name it in replaces` | An upgrade made a new resource instead of finding the existing one | Make `Ensure` derive the same name on every call and reuse what it finds |
 | `resources` | `failed:` | One of the three methods returned an error, quoted after the colon | Fix the call that error names |
 | `resources` | `has no TestDeclaredResources test` | The test that drives each resource against the fake provider is missing | Restore it, as in the last row |
-| Several at once | `undefined: landing.ReadBack` | The block requires a kit older than the `workflow-file` folder needs | Run `go get github.com/mitstack-eu/block-kit@latest` and `go mod tidy`, and name the same version twice in `.github/workflows/ci.yml` |
-| Several at once | `[build failed]` | The block does not compile | Run `go vet ./...`, fix the first error it names, and run the suite again |
+| Several at once | `[build failed]` | The block does not compile | Run `go vet ./...` and fix the first error it names. When it says `undefined` of `gh.ReadFolder` or `landing.ReadBack`, the block requires a kit that is too old: run `go get github.com/mitstack-eu/block-kit@latest` and `go mod tidy`, and name the same version twice in `.github/workflows/ci.yml` |
 | Any | Only `FAIL` | A test failed, and the line leaves out the reason | Run `go test ./...`, which prints it, and fix what it names |
 | Several at once | `[setup failed]` | Go cannot resolve a module | Run `go mod tidy`, then run the suite again |
 | `trust-plumbing` | `has no go.mod` or `is missing manifest.yaml` | The suite ran outside the block's root | Run it from the clone's root |
@@ -281,7 +285,7 @@ that creates a repository. Elsewhere, make the same change in your own calls.
 | `secret-safety` | `is missing a func TestNoSecretLeak_LogsEndpoint` | The operator serves its logs, and no test proves that they hold no secret | Rename a `TestNoSecretLeak` that reads `/logs`, and otherwise restore the test, as in the last row |
 | `secret-safety` | `TestNoSecretLeak`, and not `is missing` | A secret, such as the GitHub token, reached a response or a log | Keep every value from `d.Secrets` out of errors, outputs and log lines |
 | `teardown` | `is missing a func TestUnsubscribeDeletes` | The test that breaks a subscribe halfway and then unsubscribes is missing | Restore it, as in the last row |
-| `contract`, `deliverable` or `manifest` | Anything | A file this skill leaves alone was changed or deleted | Restore it: in a repository `create_block` made, with `git checkout $(git rev-list --max-parents=0 HEAD) -- <file>`, and otherwise from the folder you copied it from |
+| `contract`, `deliverable` or `manifest` | Anything | A file this skill leaves alone was changed or deleted | Restore it: from the folder you copied it from, such as `workflow-file`, or, for a file `create_block` wrote, with `git checkout $(git rev-list --max-parents=0 HEAD) -- <file>` |
 
 When a line matches no row, read the whole line to the builder, say that this
 skill does not cover it, and give the suite's name.
