@@ -119,9 +119,9 @@ subscription, and `ghapi.Owner(d)` is the connected GitHub account. Read the
 account only through that helper, since the place a request carries it can
 change. Write no check for a missing token or account: the scaffold refuses a
 request without a token, and the example's `ghapi.SafeRepo` call refuses a
-repository name without an owner.
-`ref.Identity` is the map `Ensure` returned, which the scaffold hands back to
-`Observe` and `Delete`, and `ref.Desired` is the request itself.
+repository name without an owner. `ref.Identity` is the map `Ensure` returned,
+which the scaffold hands back to `Observe` and `Delete`, and `ref.Desired` is
+the request itself.
 
 | Method | It must |
 |---|---|
@@ -134,12 +134,9 @@ Send every GitHub call through the scaffold's
 The example's `suffix` field ends each repository's name, so give two
 repositories in one block different suffixes.
 
-`Ensure` must tag what it creates, and the `resources` suite fails a block
-that does not. The tag carries the subscription's id, and it is how anything
-listing one subscription's resources finds this one.
-
-The builder writes no credential and no generated value. The GitHub token
-arrives with each call, and the resource's name comes from the subscription.
+`Ensure` must tag what it creates, because the tag carries the subscription's
+id and is how that subscription's resources are found. Never ask the builder
+for a token: it arrives with each call.
 
 ## Put a file in a repository
 
