@@ -9,8 +9,8 @@ A block is a small web service, its operator, plus a manifest that declares
 what it creates for each app that subscribes. block-kit, the Go library every
 block builds on, does the work that is the same in each block. The builder
 writes only the calls to the provider, such as GitHub or Hetzner.
-`blockverify`, the conformance suite the catalog runs before it trusts a
-block, proves those calls against a fake provider, so nothing real is created.
+`blockverify`, the check a block must pass before mitstack trusts it, proves
+those calls against a fake provider, so nothing real is created.
 
 One call starts the whole operator. It serves mitstack's requests, the logs
 and the health checks, so never write a web server of your own:
@@ -69,8 +69,8 @@ manifest into a new GitHub repository.
     "resources": ["github.repository"]}
    ```
 
-   A block that puts a file in a repository also needs `requires`, which asks
-   mitstack for the app's repository:
+   A block that works in the app's own repository, such as one that puts a file
+   there, also needs `requires`, which asks mitstack for that repository:
 
    ```json
    {"name": "Greeting",
@@ -117,11 +117,11 @@ func (repository) Delete(ctx context.Context, gh *ghapi.Client, ref contract.Res
 `d` is the subscribe or upgrade request: `d.SubscriptionID` names the
 subscription, and `ghapi.Owner(d)` is the connected GitHub account. Read the
 account only through that helper, since the place a request carries it can
-change. Write no check for a missing token or account: the scaffold refuses a
-request without a token, and the example's `ghapi.SafeRepo` call refuses a
-repository name without an owner. `ref.Identity` is the map `Ensure` returned,
-which the scaffold hands back to `Observe` and `Delete`, and `ref.Desired` is
-the request itself.
+change. Write no check for a missing token or account: the generated code
+refuses a request without a token, and the example's `ghapi.SafeRepo` call
+refuses a repository name without an owner. `ref.Identity` is the map `Ensure`
+returned, which the generated code hands back to `Observe` and `Delete`, and
+`ref.Desired` is the request itself.
 
 | Method | It must |
 |---|---|
@@ -129,7 +129,7 @@ the request itself.
 | `Observe` | Ask GitHub at `ref.Identity` every time, and answer `contract.Present` with its outputs, or `contract.Absent` on a 404. When `ref.Identity` is empty, because a create failed before `Ensure` returned, read the name `Ensure` would give from `ref.Desired`, as the example's `named` does |
 | `Delete` | Delete the resource at `ref.Identity`, and count a 404 as success |
 
-Send every GitHub call through the scaffold's
+Send every GitHub call through the generated
 `callGitHub(ctx, gh, method, path, body, out)`, which returns the HTTP status.
 The example's `suffix` field ends each repository's name, so give two
 repositories in one block different suffixes.
@@ -216,9 +216,10 @@ keeps one Hetzner firewall per subscription.
    The kit has ready observers for some types.
    `go doc github.com/mitstack-eu/block-kit/observe` lists them, and the same
    command with a name added, such as `observe.HetznerNetwork`, shows the
-   identity key it reads. When none fits, write one: its `ObserveResource`
-   method asks the provider, and answers `contract.Absent` on a 404. Keep
-   `main.go` as it is.
+   identity key it reads. When none fits, write one, and name it
+   under `Observers` in `config.go`. Its `ObserveResource` method, as
+   `go doc github.com/mitstack-eu/block-kit/handler.Observer` shows it, asks the
+   provider and answers `contract.Absent` on a 404. Keep `main.go` as it is.
 5. Keep the example's rules in the new code. Look for the subscription's label
    before a create, and set the label on what you create. Count a 404 as
    deleted, and keep the token out of every error.
@@ -244,7 +245,7 @@ create and one delete in a test project of their own.
 
    The first run downloads the kit and the Go toolchain it asks for. The block
    passes when the last line starts with `VERDICT: PASS`. The kit version in
-   that line is the oldest one the suite accepts.
+   that line is the oldest one the suite accepts, not the one you use.
 2. For each line marked `✗`, tell the builder in two sentences what is wrong
    and what to change, from the table under "Reading a failure". Make the
    change, then run the suite again.
@@ -273,7 +274,7 @@ that creates a repository. Elsewhere, make the same change in your own calls.
 | `resources` | `did not name it in replaces` | An upgrade made a new resource instead of finding the existing one | Make `Ensure` derive the same name on every call and reuse what it finds |
 | `resources` | `failed:` | One of the three methods returned an error, quoted after the colon | Fix the call that error names |
 | `resources` | `has no TestDeclaredResources test` | The test that drives each resource against the fake provider is missing | Restore it, as in the last row |
-| Several at once | `[build failed]` | The block does not compile | Run `go vet ./...` and fix the first error it names. When it says `undefined` of `gh.ReadFolder` or `landing.ReadBack`, the block requires a kit that is too old: run `go get github.com/mitstack-eu/block-kit@latest` and `go mod tidy`, and name the same version twice in `.github/workflows/ci.yml` |
+| Several at once | `[build failed]` | The block does not compile | Run `go vet ./...` and fix the first error it names. When it says `undefined` of `gh.ReadFolder` or `landing.ReadBack`, the block requires a kit that is too old: run `go get github.com/mitstack-eu/block-kit@latest` and `go mod tidy`, and name that version in `.github/workflows/ci.yml`, after the `@` of `uses:` and in `kit-ref` |
 | Any | Only `FAIL` | A test failed, and the line leaves out the reason | Run `go test ./...`, which prints it, and fix what it names |
 | Several at once | `[setup failed]` | Go cannot resolve a module | Run `go mod tidy`, then run the suite again |
 | `trust-plumbing` | `has no go.mod` or `is missing manifest.yaml` | The suite ran outside the block's root | Run it from the clone's root |
